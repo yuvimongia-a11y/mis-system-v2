@@ -1,0 +1,369 @@
+// ==========================================================================
+// MIS - Expense & Asset Management System
+// Prisma Schema (PostgreSQL, Prisma v5)
+// ==========================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --------------------------------------------------------------------------
+// ENUMS
+// --------------------------------------------------------------------------
+
+enum Role {
+  EMPLOYEE
+  L1_APPROVER
+  L2_APPROVER
+  FINANCE
+  ADMIN
+}
+
+enum ClaimStatus {
+  DRAFT
+  SUBMITTED
+  PENDING_L1
+  PENDING_L2
+  APPROVED
+  REJECTED
+  RETURNED_FOR_CORRECTION
+  REIMBURSED
+  WITHDRAWN
+}
+
+enum ApprovalLevel {
+  L1
+  L2
+}
+
+enum ApprovalActionType {
+  APPROVE
+  REJECT
+  RETURN_FOR_CORRECTION
+  REASSIGN
+  ESCALATE
+  WITHDRAW
+  SUBMIT
+  RESUBMIT
+  MARK_REIMBURSED
+  CREATE
+  EDIT
+}
+
+enum AssetStatus {
+  IN_STOCK
+  ISSUED
+  UNDER_MAINTENANCE
+  RETIRED
+  LOST
+  DAMAGED
+}
+
+enum AssetEventType {
+  REGISTERED
+  ISSUED
+  RETURNED
+  TRANSFERRED
+  MAINTENANCE_LOGGED
+  RETIRED
+  LOST_REPORTED
+  DAMAGED_REPORTED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// --------------------------------------------------------------------------
+// CORE / IDENTITY
+// --------------------------------------------------------------------------
+
+model Department {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
+
+  @@map("departments")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  employeeCode String   @unique
+  fullName     String
+  email        String   @unique
+  passwordHash String
+  roles        Role[]   @default([EMPLOYEE])
+  isActive     Boolean  @default(true)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  l1ApproverId String?
+  l1Approver   User?    @relation("L1Hierarchy", fields: [l1ApproverId], references: [id])
+  l1Reports    User[]   @relation("L1Hierarchy")
+
+  l2ApproverId String?
+  l2Approver   User?    @relation("L2Hierarchy", fields: [l2ApproverId], references: [id])
+  l2Reports    User[]   @relation("L2Hierarchy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  claimsSubmitted      ExpenseClaim[]    @relation("ClaimEmployee")
+  claimsAsL1           ExpenseClaim[]    @relation("ClaimL1Approver")
+  claimsAsL2           ExpenseClaim[]    @relation("ClaimL2Approver")
+  approvalActions      ApprovalAction[]
+  assetsAssigned       AssetAssignment[] @relation("AssetHolder")
+  assetEventsPerformed AssetEvent[]      @relation("AssetEventActor")
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+  refreshTokens        RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("refresh_tokens")
+}
+
+// --------------------------------------------------------------------------
+// EXPENSE MODULE
+// --------------------------------------------------------------------------
+
+model ExpenseCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  policyLimit Decimal? @db.Decimal(14, 2)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  lineItems ExpenseLineItem[]
+
+  @@map("expense_categories")
+}
+
+model ExpenseClaim {
+  id          String      @id @default(uuid())
+  claimNumber String      @unique
+  employeeId  String
+  employee    User        @relation("ClaimEmployee", fields: [employeeId], references: [id])
+
+  costCenter  String?
+  projectCode String?
+
+  status      ClaimStatus @default(DRAFT)
+  totalAmount Decimal     @default(0) @db.Decimal(14, 2)
+
+  l1ApproverId String?
+  l1Approver   User?     @relation("ClaimL1Approver", fields: [l1ApproverId], references: [id])
+  l1ActedAt    DateTime?
+
+  l2ApproverId String?
+  l2Approver   User?     @relation("ClaimL2Approver", fields: [l2ApproverId], references: [id])
+  l2ActedAt    DateTime?
+
+  submittedAt  DateTime?
+  reimbursedAt DateTime?
+  paymentRef   String?
+
+  exceedsPolicy Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lineItems       ExpenseLineItem[]
+  approvalActions ApprovalAction[]
+
+  @@map("expense_claims")
+}
+
+model ExpenseLineItem {
+  id      String       @id @default(uuid())
+  claimId String
+  claim   ExpenseClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  categoryId String
+  category   ExpenseCategory @relation(fields: [categoryId], references: [id])
+
+  amount       Decimal  @db.Decimal(14, 2)
+  dateIncurred DateTime
+  description  String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  attachments Attachment[]
+
+  @@map("expense_line_items")
+}
+
+model Attachment {
+  id            String          @id @default(uuid())
+  lineItemId    String
+  lineItem      ExpenseLineItem @relation(fields: [lineItemId], references: [id], onDelete: Cascade)
+  fileName      String
+  storedPath    String
+  mimeType      String
+  fileSizeBytes Int
+  uploadedAt    DateTime        @default(now())
+
+  @@map("attachments")
+}
+
+model ApprovalAction {
+  id           String             @id @default(uuid())
+  claimId      String
+  claim        ExpenseClaim       @relation(fields: [claimId], references: [id])
+  actorId      String
+  actor        User               @relation(fields: [actorId], references: [id])
+  level        ApprovalLevel?
+  actionType   ApprovalActionType
+  comments     String?
+  statusBefore ClaimStatus?
+  statusAfter  ClaimStatus?
+  createdAt    DateTime           @default(now())
+
+  @@map("approval_actions")
+}
+
+model SlaConfig {
+  id               String        @id @default(uuid())
+  level            ApprovalLevel
+  daysToAct        Int           @default(3)
+  escalationDays   Int           @default(5)
+  escalateToUserId String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@unique([level])
+  @@map("sla_configs")
+}
+
+// --------------------------------------------------------------------------
+// ASSET MODULE
+// --------------------------------------------------------------------------
+
+model Asset {
+  id             String      @id @default(uuid())
+  assetTag       String      @unique
+  category       String
+  makeModel      String
+  serialNumber   String      @unique
+  purchaseDate   DateTime
+  purchaseCost   Decimal     @db.Decimal(14, 2)
+  warrantyExpiry DateTime?
+  condition      String      @default("New")
+  status         AssetStatus @default(IN_STOCK)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assignments AssetAssignment[]
+  maintenance MaintenanceRecord[]
+  events      AssetEvent[]
+
+  @@map("assets")
+}
+
+model AssetAssignment {
+  id         String @id @default(uuid())
+  assetId    String
+  asset      Asset  @relation(fields: [assetId], references: [id])
+  employeeId String
+  employee   User   @relation("AssetHolder", fields: [employeeId], references: [id])
+
+  issueDate       DateTime  @default(now())
+  issueCondition  String
+  returnDate      DateTime?
+  returnCondition String?
+  isActive        Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("asset_assignments")
+}
+
+model MaintenanceRecord {
+  id          String   @id @default(uuid())
+  assetId     String
+  asset       Asset    @relation(fields: [assetId], references: [id])
+  date        DateTime @default(now())
+  description String
+  cost        Decimal? @db.Decimal(14, 2)
+  vendor      String?
+  createdAt   DateTime @default(now())
+
+  @@map("maintenance_records")
+}
+
+model AssetEvent {
+  id        String         @id @default(uuid())
+  assetId   String
+  asset     Asset          @relation(fields: [assetId], references: [id])
+  eventType AssetEventType
+  actorId   String
+  actor     User           @relation("AssetEventActor", fields: [actorId], references: [id])
+  details   String?
+  createdAt DateTime       @default(now())
+
+  @@map("asset_events")
+}
+
+// --------------------------------------------------------------------------
+// NOTIFICATIONS & AUDIT
+// --------------------------------------------------------------------------
+
+model Notification {
+  id                String              @id @default(uuid())
+  userId            String
+  user              User                @relation(fields: [userId], references: [id])
+  channel           NotificationChannel @default(IN_APP)
+  title             String
+  message           String
+  status            NotificationStatus  @default(PENDING)
+  isRead            Boolean             @default(false)
+  relatedEntityType String?
+  relatedEntityId   String?
+  createdAt         DateTime            @default(now())
+
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@map("audit_logs")
+}

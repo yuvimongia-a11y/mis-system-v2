@@ -1,0 +1,309 @@
+{
+  "info": {
+    "name": "MIS - Expense & Asset Management API",
+    "description": "Full API collection for the MIS BRD implementation. Import the companion MIS-Local environment. Run 'Login' first — it auto-saves accessToken/refreshToken.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const data = pm.response.json().data;",
+                "pm.environment.set('accessToken', data.accessToken);",
+                "pm.environment.set('refreshToken', data.refreshToken);",
+                "pm.environment.set('userId', data.user.id);"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@mis.local\",\n  \"password\": \"Password@123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Register User (Admin only)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"employeeCode\": \"EMP-0100\",\n  \"fullName\": \"New Employee\",\n  \"email\": \"newemployee@mis.local\",\n  \"password\": \"Password@123\",\n  \"roles\": [\"EMPLOYEE\"]\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/refresh", "host": ["{{baseUrl}}"], "path": ["api", "auth", "refresh"] }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/logout", "host": ["{{baseUrl}}"], "path": ["api", "auth", "logout"] }
+          }
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "auth", "me"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users & Admin",
+      "item": [
+        { "name": "List Users", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] } } },
+        { "name": "List Departments", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/users/departments", "host": ["{{baseUrl}}"], "path": ["api", "users", "departments"] } } },
+        {
+          "name": "Create Department",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Marketing\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/departments", "host": ["{{baseUrl}}"], "path": ["api", "users", "departments"] }
+          }
+        },
+        { "name": "Get User By Id", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}"] } } },
+        {
+          "name": "Update User",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Updated Name\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}"] }
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"newPassword\": \"NewPassword@123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/reset-password", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}", "reset-password"] }
+          }
+        },
+        { "name": "Deactivate User", "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/deactivate", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}", "deactivate"] } } }
+      ]
+    },
+    {
+      "name": "Expenses",
+      "item": [
+        {
+          "name": "Create Claim (Draft)",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json().data; if (d?.id) pm.environment.set('claimId', d.id); if (d?.lineItems?.[0]?.id) pm.environment.set('lineItemId', d.lineItems[0].id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"costCenter\": \"CC-ENG-01\",\n  \"lineItems\": [\n    {\n      \"categoryId\": \"{{categoryId}}\",\n      \"amount\": 1200,\n      \"dateIncurred\": \"2026-07-01\",\n      \"description\": \"Client visit cab fare\"\n    }\n  ],\n  \"submit\": false\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses", "host": ["{{baseUrl}}"], "path": ["api", "expenses"] }
+          }
+        },
+        { "name": "List My Claims", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/expenses/mine", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "mine"] } } },
+        { "name": "Get Claim By Id", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}"] } } },
+        {
+          "name": "Upload Attachment",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/expenses/{{claimId}}/line-items/{{lineItemId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "expenses", "{{claimId}}", "line-items", "{{lineItemId}}", "attachments"]
+            }
+          }
+        },
+        { "name": "Submit Claim", "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}/submit", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}", "submit"] } } },
+        { "name": "Withdraw Claim", "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}/withdraw", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}", "withdraw"] } } },
+        {
+          "name": "Edit Claim (returned)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"costCenter\": \"CC-ENG-02\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}"] }
+          }
+        },
+        { "name": "Pending For Me (L1/L2)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/expenses/pending-approval?level=L1", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "pending-approval"], "query": [{ "key": "level", "value": "L1" }] } } },
+        {
+          "name": "L1 Action (Approve/Reject/Return)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"action\": \"APPROVE\",\n  \"comments\": \"Looks good\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}/l1-action", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}", "l1-action"] }
+          }
+        },
+        {
+          "name": "L2 Action (Approve/Reject/Return)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"action\": \"APPROVE\",\n  \"comments\": \"Final approval\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}/l2-action", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}", "l2-action"] }
+          }
+        },
+        {
+          "name": "Reassign Approver (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"level\": \"L1\",\n  \"newApproverId\": \"{{userId}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}/reassign", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}", "reassign"] }
+          }
+        },
+        {
+          "name": "Mark Reimbursed (Finance)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentRef\": \"NEFT-REF-12345\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses/{{claimId}}/reimburse", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "{{claimId}}", "reimburse"] }
+          }
+        },
+        { "name": "Org-wide Claims (Admin/Finance)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/expenses/org-wide", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "org-wide"] } } },
+        { "name": "List Categories", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/expenses/categories", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "categories"] } } },
+        {
+          "name": "Create Category (Admin)",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json().data; if (d?.id) pm.environment.set('categoryId', d.id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Training\",\n  \"description\": \"Courses & certifications\",\n  \"policyLimit\": 20000\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses/categories", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "categories"] }
+          }
+        },
+        { "name": "List SLA Configs (Admin)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/expenses/sla-configs", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "sla-configs"] } } },
+        {
+          "name": "Upsert SLA Config (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"level\": \"L1\",\n  \"daysToAct\": 3,\n  \"escalationDays\": 5\n}" },
+            "url": { "raw": "{{baseUrl}}/api/expenses/sla-configs", "host": ["{{baseUrl}}"], "path": ["api", "expenses", "sla-configs"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Assets",
+      "item": [
+        {
+          "name": "Register Asset (Admin)",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json().data; if (d?.id) pm.environment.set('assetId', d.id);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"category\": \"Laptop\",\n  \"makeModel\": \"HP EliteBook 840\",\n  \"serialNumber\": \"SN-HP840-0099\",\n  \"purchaseDate\": \"2026-01-10\",\n  \"purchaseCost\": 72000,\n  \"warrantyExpiry\": \"2029-01-10\",\n  \"condition\": \"New\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/assets", "host": ["{{baseUrl}}"], "path": ["api", "assets"] }
+          }
+        },
+        { "name": "Search Assets", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/assets?category=Laptop", "host": ["{{baseUrl}}"], "path": ["api", "assets"], "query": [{ "key": "category", "value": "Laptop" }] } } },
+        { "name": "My Assets", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/assets/mine", "host": ["{{baseUrl}}"], "path": ["api", "assets", "mine"] } } },
+        { "name": "Asset History", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/history", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "history"] } } },
+        { "name": "Handover Document (PDF)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/handover-document", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "handover-document"] } } },
+        {
+          "name": "Issue Asset (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"employeeId\": \"{{userId}}\",\n  \"issueCondition\": \"New\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/issue", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "issue"] }
+          }
+        },
+        {
+          "name": "Return Asset (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"returnCondition\": \"Good\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/return", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "return"] }
+          }
+        },
+        {
+          "name": "Transfer Asset (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"toEmployeeId\": \"{{userId}}\",\n  \"condition\": \"Good\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/transfer", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "transfer"] }
+          }
+        },
+        {
+          "name": "Log Maintenance (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"description\": \"Battery replacement\",\n  \"cost\": 3500,\n  \"vendor\": \"Local Vendor\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/maintenance", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "maintenance"] }
+          }
+        },
+        { "name": "Set Under Maintenance (Admin)", "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/under-maintenance", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "under-maintenance"] } } },
+        {
+          "name": "Retire Asset (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"End of life\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/retire", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "retire"] }
+          }
+        },
+        {
+          "name": "Report Lost/Damaged (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"DAMAGED\",\n  \"details\": \"Screen cracked\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/assets/{{assetId}}/lost-damaged", "host": ["{{baseUrl}}"], "path": ["api", "assets", "{{assetId}}", "lost-damaged"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        { "name": "Claims Summary", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/reports/claims-summary", "host": ["{{baseUrl}}"], "path": ["api", "reports", "claims-summary"] } } },
+        { "name": "Approval Turnaround", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/reports/approval-turnaround", "host": ["{{baseUrl}}"], "path": ["api", "reports", "approval-turnaround"] } } },
+        { "name": "Spend Breakdown (JSON)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/reports/spend-breakdown", "host": ["{{baseUrl}}"], "path": ["api", "reports", "spend-breakdown"] } } },
+        { "name": "Spend Breakdown (Export XLSX)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/reports/spend-breakdown?format=xlsx", "host": ["{{baseUrl}}"], "path": ["api", "reports", "spend-breakdown"], "query": [{ "key": "format", "value": "xlsx" }] } } },
+        { "name": "Asset Utilization", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/reports/asset-utilization", "host": ["{{baseUrl}}"], "path": ["api", "reports", "asset-utilization"] } } },
+        { "name": "Asset Per Employee (Export CSV)", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/reports/asset-per-employee?format=csv", "host": ["{{baseUrl}}"], "path": ["api", "reports", "asset-per-employee"], "query": [{ "key": "format", "value": "csv" }] } } }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        { "name": "List My Notifications", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/notifications", "host": ["{{baseUrl}}"], "path": ["api", "notifications"] } } },
+        { "name": "Mark Read", "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/notifications/{{notificationId}}/read", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "{{notificationId}}", "read"] } } },
+        { "name": "Mark All Read", "request": { "method": "POST", "url": { "raw": "{{baseUrl}}/api/notifications/read-all", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "read-all"] } } }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        { "name": "Health Check", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] } } }
+      ]
+    }
+  ]
+}
